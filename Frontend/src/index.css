@@ -1,0 +1,113 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    font-family: 'Inter', sans-serif;
+
+    --background: 210 20% 98%;
+    --foreground: 222 84% 5%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 84% 5%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 84% 5%;
+    --primary: 222 47% 11%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 0 0% 100%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 210 40% 96%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 222 84% 5%;
+    --radius: 0.625rem;
+
+    --sidebar-bg: 222 47% 11%;
+    --sidebar-fg: 0 0% 100%;
+    --sidebar-active-border: 239 84% 67%;
+
+    --status-available-bg: 152 52% 93%;
+    --status-available-border: 160 47% 57%;
+    --status-available-text: 167 82% 17%;
+    --status-available-dot: 157 69% 37%;
+
+    --status-pending-bg: 48 96% 89%;
+    --status-pending-border: 38 92% 50%;
+    --status-pending-text: 28 78% 26%;
+    --status-pending-dot: 38 92% 50%;
+
+    --status-booked-bg: 211 64% 94%;
+    --status-booked-border: 211 64% 72%;
+    --status-booked-text: 211 93% 17%;
+    --status-booked-dot: 211 68% 54%;
+
+    --status-occupied-bg: 244 71% 96%;
+    --status-occupied-border: 246 52% 79%;
+    --status-occupied-text: 246 48% 24%;
+    --status-occupied-dot: 246 48% 67%;
+
+    --status-maintenance-bg: 0 74% 96%;
+    --status-maintenance-border: 0 68% 76%;
+    --status-maintenance-text: 0 65% 19%;
+    --status-maintenance-dot: 0 72% 58%;
+
+    --sidebar-background: 222 47% 11%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 239 84% 67%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 222 47% 18%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 222 47% 18%;
+    --sidebar-ring: 239 84% 67%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', sans-serif;
+  }
+}
+
+/* Status utility classes */
+.status-available {
+  background-color: #E1F5EE;
+  border-color: #5DCAA5;
+  color: #085041;
+}
+.status-pending {
+  background-color: #FEF3C7;
+  border-color: #F59E0B;
+  color: #78350F;
+}
+.status-booked {
+  background-color: #E6F1FB;
+  border-color: #85B7EB;
+  color: #042C53;
+}
+.status-occupied {
+  background-color: #EEEDFE;
+  border-color: #AFA9EC;
+  color: #26215C;
+}
+.status-maintenance {
+  background-color: #FCEBEB;
+  border-color: #F09595;
+  color: #501313;
+}
+
+.dot-available { background-color: #1D9E75; }
+.dot-pending { background-color: #F59E0B; }
+.dot-booked { background-color: #378ADD; }
+.dot-occupied { background-color: #7F77DD; }
+.dot-maintenance { background-color: #E24B4A; }
