@@ -20,13 +20,15 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import (
-    Settings as SettingsModel,
+    SystemSettings as SettingsModel,
     GuestHouse,
     Room,
     User,
     Booking,
     BookingStatus,
     MaintenanceTicket,
+    UserRole,
+    UserStatus,
 )
 from app.schemas import (
     SettingsUpdateRequest,
@@ -155,9 +157,9 @@ async def admin_dashboard(
             - overall_occupancy_rate
     """
     # TODO: Implement admin dashboard
-    total_ghs = db.query(GuestHouse).filter(GuestHouse.status == "active").count()
+    total_ghs = db.query(GuestHouse).filter(GuestHouse.status == UserStatus.ACTIVE).count()
     total_rooms = db.query(Room).count()
-    total_managers = db.query(User).filter(User.role == "manager", User.status == "active").count()
+    total_managers = db.query(User).filter(User.role == UserRole.MANAGER, User.status == UserStatus.ACTIVE).count()
     
     pending_approvals = db.query(Booking).filter(
         Booking.status == BookingStatus.PENDING

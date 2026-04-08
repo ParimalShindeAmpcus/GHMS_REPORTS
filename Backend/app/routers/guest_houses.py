@@ -17,7 +17,15 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import GuestHouse, Booking, BookingStatus
+from app.models import (
+    GuestHouse,
+    Booking,
+    BookingStatus,
+    UserRole,
+    UserStatus,
+    GuestHouseManager,
+    City,
+)
 from app.schemas import (
     GuestHouseCreateRequest,
     GuestHouseUpdateRequest,
@@ -32,7 +40,7 @@ router = APIRouter(prefix="/guest-houses", tags=["Guest Houses"])
 @router.get("/", response_model=GuestHouseListResponse)
 async def list_guest_houses(
     status_filter: Optional[str] = Query(None, alias="status"),
-    city_filter: Optional[str] = Query(None, alias="city"),
+    city_id_filter: Optional[int] = Query(None, alias="city_id"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -45,8 +53,8 @@ async def list_guest_houses(
     Admins see all guest houses.
     
     Query Parameters:
-        status: Filter by status (active, inactive)
-        city: Filter by city
+        status: Filter by status (ACTIVE, INACTIVE)
+        city_id: Filter by city ID
         page: Page number
         limit: Results per page
         
@@ -57,22 +65,28 @@ async def list_guest_houses(
     # 1. Build query with filters
     # 2. For managers: filter by manager_id
     # 3. Apply pagination
-    # 4. Count rooms per GH and include in response
-    # 5. Return paginated response
+    # 4. Return paginated response
     
     query = db.query(GuestHouse)
     
     # Managers see only their properties
-    if current_user.role == "manager":
-        from app.models import User
-        user = db.query(User).filter(User.id == current_user.id).first()
-        # TODO: Filter by user's assigned guest houses
+    if current_user.role == UserRole.MANAGER:
+        # Filter by assigned guest houses
+        assigned_ghs = db.query(GuestHouseManager.guest_house_id).filter(
+            GuestHouseManager.user_id == current_user.id,
+            GuestHouseManager.is_active == True,
+        ).all()
+        gh_ids = [gh[0] for gh in assigned_ghs]
+        if gh_ids:
+            query = query.filter(GuestHouse.id.in_(gh_ids))
+        else:
+            query = query.filter(False)  # No assigned guest houses
     
     if status_filter:
         query = query.filter(GuestHouse.status == status_filter)
     
-    if city_filter:
-        query = query.filter(GuestHouse.city.ilike(f"%{city_filter}%"))
+    if city_id_filter:
+        query = query.filter(GuestHouse.city_id == city_id_filter)
     
     total = query.count()
     offset = (page - 1) * limit
@@ -106,30 +120,28 @@ async def create_guest_house(
         GuestHouseResponse: Created guest house
         
     Raises:
-        HTTPException 404: Manager not found
+        HTTPException 404: City not found
     """
     # TODO: Implement create guest house
-    # 1. Verify manager exists and has role=manager
+    # 1. Verify city exists
     # 2. Create guest house record
-    # 3. Create room sections based on room layout
-    # 4. Return created guest house
+    # 3. Return created guest house
     
-    from app.models import User
-    manager = db.query(User).filter(User.id == request.manager_id).first()
+    city = db.query(City).filter(City.id == request.city_id).first()
     
-    if not manager:
+    if not city:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Manager not found",
+            detail="City not found",
         )
     
     gh = GuestHouse(
         name=request.name,
-        city=request.city,
+        code=request.code,
+        city_id=request.city_id,
         address=request.address,
         floors=request.floors,
-        manager_id=request.manager_id,
-        status="active",
+        status="ACTIVE",
     )
     
     db.add(gh)

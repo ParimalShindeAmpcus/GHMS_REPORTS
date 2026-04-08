@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.config.settings import get_settings
-from app.models import User
+from app.models import User, UserStatus
 from app.schemas import (
     LoginRequest,
     TokenResponse,
@@ -90,10 +90,16 @@ async def login(
             detail="Invalid email or password",
         )
     
-    if user.status != "active":
+    if user.status != UserStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
+        )
+    
+    if user.role not in [UserRole.ADMIN, UserRole.MANAGER]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid user role",
         )
     
     access_token = create_access_token(

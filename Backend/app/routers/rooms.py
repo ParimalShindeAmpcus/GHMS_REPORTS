@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Room, RoomSection, RoomSectionStatus
+from app.models import Room, RoomSection, RoomStatus, BedType
 from app.schemas import (
     RoomCreateRequest,
     RoomUpdateRequest,
@@ -37,7 +37,7 @@ router = APIRouter(tags=["Rooms"])
 
 @router.get("/rooms/", response_model=RoomListResponse)
 async def list_rooms(
-    gh_id: UUID = Query(...),
+    guest_house_id: UUID = Query(..., alias="gh_id"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -45,7 +45,7 @@ async def list_rooms(
 ) -> RoomListResponse:
     """List rooms for a guest house."""
     # TODO: Implement list rooms
-    query = db.query(Room).filter(Room.gh_id == gh_id)
+    query = db.query(Room).filter(Room.guest_house_id == guest_house_id)
     total = query.count()
     offset = (page - 1) * limit
     rooms = query.offset(offset).limit(limit).all()
@@ -71,13 +71,16 @@ async def create_room(
     # 3. Return created room
     
     room = Room(
-        gh_id=request.gh_id,
-        number=request.number,
+        guest_house_id=request.guest_house_id,
+        room_number=request.room_number,
         floor=request.floor,
         grid_x=request.grid_x,
         grid_y=request.grid_y,
         bhk_count=request.bhk_count,
-        amenities=",".join(request.amenities) if request.amenities else None,
+        room_type=request.room_type,
+        gender_type=request.gender_type,
+        capacity=request.capacity,
+        bed_number=request.bed_number,
     )
     
     db.add(room)
@@ -85,12 +88,12 @@ async def create_room(
     
     # Auto-generate sections
     section_labels = ["A", "B", "C"][:request.bhk_count]
-    for i, section_id in enumerate(section_labels):
+    for i, section_key in enumerate(section_labels):
         section = RoomSection(
             room_id=room.id,
-            section_id=section_id,
-            label=f"Section {section_id}",
-            bed_type="double",
+            section_key=section_key,
+            label=f"Section {section_key}",
+            bed_type=BedType.SINGLE,
         )
         db.add(section)
     
@@ -149,7 +152,7 @@ async def delete_room(
     # Check if any section is not available
     occupied = db.query(RoomSection).filter(
         RoomSection.room_id == room_id,
-        RoomSection.status != RoomSectionStatus.AVAILABLE,
+        RoomSection.status != RoomStatus.AVAILABLE,
     ).count()
     
     if occupied > 0:
@@ -161,17 +164,17 @@ async def delete_room(
 
 @router.get("/rooms/grid", response_model=list)
 async def get_room_grid(
-    gh_id: UUID = Query(...),
+    guest_house_id: UUID = Query(..., alias="gh_id"),
     db: Session = Depends(get_db),
     current_user = Depends(get_current_manager_user),
 ):
     """Get rooms with grid coordinates for layout canvas."""
     # TODO: Implement get room grid
-    rooms = db.query(Room).filter(Room.gh_id == gh_id).all()
+    rooms = db.query(Room).filter(Room.guest_house_id == guest_house_id).all()
     return [
         {
             "id": str(r.id),
-            "number": r.number,
+            "number": r.room_number,
             "grid_x": r.grid_x,
             "grid_y": r.grid_y,
             "floor": r.floor,
@@ -256,7 +259,7 @@ async def delete_section(
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
     
-    if section.status != RoomSectionStatus.AVAILABLE:
+    if section.status != RoomStatus.AVAILABLE:
         raise HTTPException(status_code=409, detail="Cannot delete non-available section")
     
     db.delete(section)

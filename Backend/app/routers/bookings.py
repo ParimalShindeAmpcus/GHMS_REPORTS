@@ -19,7 +19,16 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.config.settings import get_settings
-from app.models import Booking, BookingGuest, RoomSection, RoomSectionStatus, BookingStatus
+from app.models import (
+    Booking,
+    BookingGuest,
+    RoomSection,
+    RoomStatus,
+    BookingStatus,
+    Guest,
+    SectionStatus,
+    BookingSectionAllocation,
+)
 from app.schemas import (
     BookingCreateRequest,
     BookingStatusUpdateRequest,
@@ -35,7 +44,7 @@ settings = get_settings()
 
 @router.get("/", response_model=BookingListResponse)
 async def list_bookings(
-    gh_id: Optional[UUID] = Query(None),
+    guest_house_id: UUID = Query(None, alias="gh_id"),
     status_filter: Optional[str] = Query(None, alias="status"),
     search: Optional[str] = None,
     sort: str = Query("date_desc"),
@@ -48,8 +57,8 @@ async def list_bookings(
     List bookings with filters and pagination.
     
     Query Parameters:
-        gh_id: Filter by guest house
-        status: Filter by status (pending, confirmed, etc.)
+        guest_house_id: Filter by guest house
+        status: Filter by status (PENDING, CONFIRMED, etc.)
         search: Search booking ref or guest name
         sort: Sort by date_desc (default) or date_asc
         page: Page number
@@ -58,8 +67,8 @@ async def list_bookings(
     # TODO: Implement list bookings
     query = db.query(Booking)
     
-    if gh_id:
-        query = query.filter(Booking.gh_id == gh_id)
+    if guest_house_id:
+        query = query.filter(Booking.guest_house_id == guest_house_id)
     
     if status_filter:
         query = query.filter(Booking.status == status_filter)
@@ -71,9 +80,9 @@ async def list_bookings(
         )
     
     if sort == "date_asc":
-        query = query.order_by(Booking.checkin.asc())
+        query = query.order_by(Booking.checkin_at.asc())
     else:
-        query = query.order_by(Booking.checkin.desc())
+        query = query.order_by(Booking.checkin_at.desc())
     
     total = query.count()
     offset = (page - 1) * limit
@@ -130,9 +139,10 @@ async def create_booking(
     
     booking = Booking(
         ref=ref,
-        gh_id=request.gh_id,
-        checkin=request.checkin,
-        checkout=request.checkout,
+        guest_house_id=request.guest_house_id,
+        created_by=current_user.id,
+        checkin_at=request.checkin_at,
+        checkout_at=request.checkout_at,
         nights=request.nights,
         status=BookingStatus.PENDING,
         pending_expires_at=pending_expires_at,
@@ -147,36 +157,41 @@ async def create_booking(
     
     # Add guests and allocate sections
     for guest_request in request.guests:
-        guest = BookingGuest(
-            booking_id=booking.id,
-            name=guest_request.name,
-            phone=guest_request.phone,
-            email=guest_request.email,
-            company=guest_request.company,
-            type=guest_request.type,
-            emp_id=guest_request.emp_id,
-            gender=guest_request.gender,
-            allocated_room=guest_request.allocated_room,
-            allocated_section=guest_request.allocated_section,
-            pickup_location=guest_request.pickup_location,
-            pickup_date=guest_request.pickup_date,
-            pickup_time=guest_request.pickup_time,
-            drop_location=guest_request.drop_location,
-            drop_date=guest_request.drop_date,
-            drop_time=guest_request.drop_time,
-        )
-        db.add(guest)
-        
-        # Update section status
-        section = db.query(RoomSection).filter(
-            RoomSection.room_id == guest_request.allocated_room,
-            RoomSection.section_id == guest_request.allocated_section,
+        # Create or get guest profile
+        guest = db.query(Guest).filter(
+            Guest.email == guest_request.email
         ).first()
         
-        if section:
-            section.status = RoomSectionStatus.PENDING_APPROVAL
-            section.guest_name = guest_request.name
-            section.booking_ref = ref
+        if not guest:
+            guest = Guest(
+                name=guest_request.name,
+                phone=guest_request.phone,
+                email=guest_request.email,
+                gender=guest_request.gender,
+                guest_type=guest_request.type,
+                emp_id=guest_request.emp_id,
+                company=guest_request.company,
+            )
+            db.add(guest)
+            db.flush()
+        
+        # Create booking guest with section allocation
+        booking_guest = BookingGuest(
+            booking_id=booking.id,
+            guest_id=guest.id,
+            room_section_id=guest_request.room_section_id,
+        )
+        db.add(booking_guest)
+        
+        # Create section allocation record
+        sec_alloc = BookingSectionAllocation(
+            booking_id=booking.id,
+            room_section_id=guest_request.room_section_id,
+            start_at=request.checkin_at,
+            end_at=request.checkout_at,
+            status=SectionStatus.BOOKED,
+        )
+        db.add(sec_alloc)
     
     db.commit()
     db.refresh(booking)
@@ -277,7 +292,7 @@ async def cancel_booking(
     ).filter(BookingGuest.booking_id == booking_id).all()
     
     for section in sections:
-        section.status = RoomSectionStatus.AVAILABLE
+        section.status = RoomStatus.AVAILABLE
         section.guest_name = None
         section.booking_ref = None
     

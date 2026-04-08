@@ -17,7 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, UserRole
+from app.models import (
+    User,
+    UserRole,
+    UserStatus,
+    GuestHouse,
+    GuestHouseManager,
+)
 from app.schemas import (
     UserCreateRequest,
     UserUpdateRequest,
@@ -45,8 +51,8 @@ async def list_users(
     Admin-only endpoint.
     
     Query Parameters:
-        status: Filter by status (active, inactive)
-        role: Filter by role (admin, manager)
+        status: Filter by status (ACTIVE, INACTIVE)
+        role: Filter by role (ADMIN, MANAGER)
         page: Page number for pagination
         limit: Results per page (max 100)
         
@@ -55,7 +61,7 @@ async def list_users(
         
     Example:
         ```
-        GET /api/v1/users/?status=active&page=1&limit=20
+        GET /api/v1/users/?status=ACTIVE&page=1&limit=20
         Authorization: Bearer <admin_token>
         ```
     """
@@ -153,8 +159,8 @@ async def create_user(
         email=request.email,
         phone=request.phone,
         password_hash=hash_password(request.password),
-        role=request.role,
-        status="active",
+        role=UserRole(request.role),
+        status=UserStatus.ACTIVE,
     )
     
     db.add(user)
@@ -297,10 +303,9 @@ async def delete_user(
         )
     
     # Check if user manages any active guest houses
-    from app.models import GuestHouse
-    active_ghs = db.query(GuestHouse).filter(
-        GuestHouse.manager_id == user_id,
-        GuestHouse.status == "active",
+    active_ghs = db.query(GuestHouseManager).filter(
+        GuestHouseManager.user_id == user_id,
+        GuestHouseManager.is_active == True,
     ).count()
     
     if active_ghs > 0:
@@ -309,5 +314,5 @@ async def delete_user(
             detail=f"User is primary manager of {active_ghs} active guest house(s)",
         )
     
-    user.status = "inactive"
+    user.status = UserStatus.INACTIVE
     db.commit()

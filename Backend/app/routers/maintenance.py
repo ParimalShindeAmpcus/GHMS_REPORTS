@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import MaintenanceTicket, RoomSection, RoomSectionStatus
+from app.models import MaintenanceTicket, RoomSection, RoomStatus
 from app.schemas import (
     MaintenanceCreateRequest,
     MaintenanceUpdateRequest,
@@ -34,7 +34,7 @@ router = APIRouter(prefix="/maintenance", tags=["Maintenance"])
 
 @router.get("/", response_model=MaintenanceListResponse)
 async def list_tickets(
-    gh_id: Optional[UUID] = Query(None),
+    guest_house_id: UUID = Query(None, alias="gh_id"),
     status_filter: Optional[str] = Query(None, alias="status"),
     category_filter: Optional[str] = Query(None, alias="category"),
     priority_filter: Optional[str] = Query(None, alias="priority"),
@@ -47,18 +47,18 @@ async def list_tickets(
     List maintenance tickets with filters.
     
     Query Parameters:
-        gh_id: Filter by guest house
-        status: Filter by status (open, in_progress, resolved)
+        guest_house_id: Filter by guest house
+        status: Filter by status (OPEN, IN_PROGRESS, RESOLVED)
         category: Filter by category
-        priority: Filter by priority (Low, Medium, High)
+        priority: Filter by priority (LOW, MEDIUM, HIGH)
         page: Page number
         limit: Results per page
     """
     # TODO: Implement list tickets
     query = db.query(MaintenanceTicket)
     
-    if gh_id:
-        query = query.filter(MaintenanceTicket.gh_id == gh_id)
+    if guest_house_id:
+        query = query.filter(MaintenanceTicket.guest_house_id == guest_house_id)
     
     if status_filter:
         query = query.filter(MaintenanceTicket.status == status_filter)
@@ -105,26 +105,27 @@ async def create_ticket(
     """
     # TODO: Implement create ticket
     ticket = MaintenanceTicket(
-        gh_id=request.gh_id,
+        guest_house_id=request.guest_house_id,
         room_id=request.room_id,
-        section_id=request.section_id,
-        floor=request.floor,
+        room_section_id=request.room_section_id,
         category=request.category,
         priority=request.priority,
         description=request.description,
+        block_bookings=request.block_bookings,
+        reported_by=current_user.id,
     )
     
     db.add(ticket)
     db.flush()
     
-    # Set section to maintenance status
-    section = db.query(RoomSection).filter(
-        RoomSection.room_id == request.room_id,
-        RoomSection.section_id == request.section_id,
-    ).first()
-    
-    if section:
-        section.status = RoomSectionStatus.MAINTENANCE
+    # Set section to maintenance status if provided
+    if request.room_section_id:
+        section = db.query(RoomSection).filter(
+            RoomSection.id == request.room_section_id,
+        ).first()
+        
+        if section:
+            section.status = RoomStatus.MAINTENANCE
     
     db.commit()
     db.refresh(ticket)
@@ -209,7 +210,7 @@ async def resolve_ticket(
     ).first()
     
     if section:
-        section.status = RoomSectionStatus.AVAILABLE
+        section.status = RoomStatus.AVAILABLE
         section.guest_name = None
         section.booking_ref = None
     
